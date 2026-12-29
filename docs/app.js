@@ -18,7 +18,13 @@ const cards = names.map((name) => {
 function paint(tile, values, colour = [255, 255, 255]) {
   const context = tile.getContext("2d");
   const data = context.createImageData(28, 28);
-  values.forEach((v, i) => data.data.set([...colour, v * 255], 4 * i));
+  const pixels = data.data;
+  for (let i = 0; i < values.length; i++) {
+    pixels[4 * i] = colour[0];
+    pixels[4 * i + 1] = colour[1];
+    pixels[4 * i + 2] = colour[2];
+    pixels[4 * i + 3] = values[i] * 255;
+  }
   context.putImageData(data, 0, 0);
 }
 function tile() {
@@ -48,56 +54,114 @@ let original,
   frame,
   timer,
   replace = true;
+let job = 0,
+  active,
+  detailsTimer;
+const compute = createCompute(models, (data) => {
+  if (data.ticket !== undefined) {
+    if (mode === "stress" && data.ticket === revision) {
+      showSweep(data);
+      describeStress(active?.outputs);
+    }
+    return;
+  }
+  if (data.id !== job) return;
+  if (data.outputs) {
+    active = data;
+    display(data.input, data.outputs);
+  } else if (mode === "why")
+    showHeat(
+      active.input,
+      data.exact || data.estimates,
+      active.outputs,
+      !!data.exact,
+    );
+});
 function schedule() {
+  job++;
   if (!frame) frame = requestAnimationFrame(render);
 }
+const alpha = new Float32Array(280 * 280);
 function readPad() {
   let input = original;
   if (!input) {
     const rgba = ctx.getImageData(0, 0, 280, 280).data;
-    input = prepare(
-      Float32Array.from({ length: 78400 }, (_, i) => rgba[4 * i + 3] / 255),
-      280,
-    );
+    for (let i = 0; i < alpha.length; i++) alpha[i] = rgba[4 * i + 3] / 255;
+    input = prepare(alpha, 280);
   }
   return input;
 }
 function render() {
   frame = null;
-  const raw = readPad();
-  const blank = !raw.some(Boolean);
-  const input = experiment(raw, blank);
+  if (mode === "teach" || mode === "morph") {
+    const raw = readPad();
+    const blank = !raw.some(Boolean);
+    byId("hint").hidden = !blank;
+    if (mode === "teach") {
+      trainingView(raw, blank);
+      return;
+    }
+    compute({ id: job, input: morph(raw, blank) });
+    return;
+  }
+  compute({
+    id: job,
+    input: original,
+    rgba: original ? null : ctx.getImageData(0, 0, 280, 280).data,
+    explain: mode === "why",
+    series: mode === "stress" ? sweep() : null,
+  });
+}
+function display(input, outputs) {
+  const blank = !outputs.length;
   byId("hint").hidden = !blank;
-  if (mode === "teach") return;
-  paint(maps[0], input);
-  const summary = models.map((model, j) => {
-    const card = cards[j],
-      result = blank ? null : predict(input, model);
+  if (blank && mode === "why") showHeat(input);
+  if (mode === "stress") {
+    stress(input, blank);
+    describeStress(outputs);
+  }
+  const summary = cards.map((card, j) => {
+    const result = outputs[j];
     const p = result?.probabilities || new Float32Array(10);
     const best = blank ? -1 : p.indexOf(Math.max(...p));
     const confidence = blank ? "—" : (100 * p[best]).toFixed(1) + "%";
     card.querySelector("strong").textContent = blank ? "–" : best;
     card.querySelector(".conf").textContent = confidence;
-    card.querySelectorAll(".bar").forEach((row, i) => {
-      row.classList.toggle("win", i === best);
-      row.querySelector("i").style.width = p[i] * 100 + "%";
-      row.lastChild.textContent = blank ? "—" : Math.round(p[i] * 100) + "%";
-      row.title = "Digit " + i + " · " + (100 * p[i]).toFixed(3) + "%";
-    });
-    if (j === 2) {
-      for (let k = 0; k < 32; k++) {
-        if (maps[k + 1].parentElement.hidden) continue;
-        const values = input.map((_, i) => result?.maps[i * 32 + k] || 0);
-        const max = Math.max(...values) || 1;
-        paint(
-          maps[k + 1],
-          values.map((v) => v / max),
-          [105, 244, 200],
-        );
-      }
-    }
     return names[j] + " guesses " + best + " at " + confidence;
   });
+  byId("models").setAttribute("aria-busy", "false");
+  clearTimeout(detailsTimer);
+  const ticket = job;
+  function details() {
+    if (job !== ticket) return;
+    paint(maps[0], input);
+    cards.forEach((card, j) => {
+      const result = outputs[j],
+        p = result?.probabilities || new Float32Array(10);
+      const best = blank ? -1 : winner(p);
+      card.querySelectorAll(".bar").forEach((row, i) => {
+        row.classList.toggle("win", i === best);
+        row.querySelector("i").style.width = p[i] * 100 + "%";
+        row.lastChild.textContent = blank ? "—" : Math.round(p[i] * 100) + "%";
+        row.title = "Digit " + i + " · " + (100 * p[i]).toFixed(3) + "%";
+      });
+      if (j === 2) {
+        for (let k = 0; k < 32; k++) {
+          if (maps[k + 1].parentElement.hidden) continue;
+          const values = input.map((_, i) => result?.maps[i * 32 + k] || 0);
+          const max = Math.max(...values) || 1;
+          paint(
+            maps[k + 1],
+            values.map((v) => v / max),
+            [105, 244, 200],
+          );
+        }
+      }
+    });
+  }
+  // Keep the main answers responsive during a stream of pointer moves.
+  if (blank) details();
+  else detailsTimer = setTimeout(details, 110);
   clearTimeout(timer);
   timer = setTimeout(
     () =>
@@ -125,6 +189,7 @@ function reset() {
 }
 byId("clear").onclick = reset;
 function stroke(next) {
+  if (mode !== "teach") byId("models").setAttribute("aria-busy", "true");
   editing();
   ctx.beginPath();
   ctx.moveTo(...point);
@@ -158,8 +223,16 @@ canvas.onpointerup =
   canvas.onlostpointercapture =
     (e) => {
       if (pointer === e.pointerId) {
-        if (e.type === "pointerup") stroke(locationOnPad(e));
+        if (e.type === "pointerup") {
+          // Touch release usually repeats the last move. Do not ink it twice.
+          const end = locationOnPad(e);
+          if (end[0] !== point[0] || end[1] !== point[1]) stroke(end);
+        }
         pointer = null;
+        if (frame) {
+          cancelAnimationFrame(frame);
+          render();
+        }
       }
     };
 function showCursor() {
@@ -218,10 +291,10 @@ for (const item of globalThis.examples) {
     (c) => c.charCodeAt(0) / 255,
   );
   paint(icon, pixels);
-  button.innerHTML = `<small>Test #${item.index}</small>Label ${item.label} · Guessed ${item.guesses[0]}<small>${item.note}</small>`;
+  button.innerHTML = `<small>Test #${item.index}</small><span class="truth">Correct ${item.label}</span><span class="miss">All guessed ${item.guesses[0]}</span><small>${item.note}</small>`;
   button.prepend(icon);
   button.onclick = () => {
-    switchMode("draw");
+    switchMode("why");
     reset();
     ctx.imageSmoothingEnabled = false;
     ctx.drawImage(icon, 0, 0, 280, 280);

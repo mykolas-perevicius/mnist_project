@@ -742,3 +742,58 @@ select {
 #level {
   margin-top: 6px;
 }
+#key,
+#flips {
+  display: flex;
+  gap: 10px;
+  justify-content: center;
+  text-align: center;
+}
+#key,
+#crossing {
+  font-size: 13px;
+  font-weight: 550;
+  margin: 0 0 12px;
+}
+#key span::before {
+  content: "";
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  border-radius: 3px;
+  background: #5dffca;
+  margin-right: 6px;
+}
+#key span + span::before {
+  background: #ff9b44;
+}
+#crossing {
+  text-align: center;
+  color: var(--muted);
+  margin-top: 14px;
+}
+#flips button {
+  flex: 1;
+  padding: 6px;
+  min-height: 44px;
+}
+#flips button:disabled {
+  opacity: 0.8;
+}
+.truth {
+  color: var(--mint);
+}
+.miss {
+  color: var(--orange);
+}
+@media (max-width: 740px) {
+  #flips {
+    gap: 5px;
+  }
+  #flips button {
+    font-size: 12px;
+  }
+}
+#flips button {
+  white-space: pre-line;
+}

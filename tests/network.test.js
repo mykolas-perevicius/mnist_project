@@ -116,3 +116,41 @@ test("both layers learn distinct symbols and reduce training loss", () => {
   assert.notDeepEqual(net.w[0], w);
   assert.notDeepEqual(net.v, v);
 });
+
+test("Gaussian blur preserves a centred impulse's mass and symmetry", () => {
+  const x = new Float32Array(784);
+  const i = 14 * 28 + 14;
+  x[i] = 1;
+  assert.deepEqual(distort(x, "blur", 0), x);
+  const soft = distort(x, "blur", 1.5);
+  assert.ok(soft[i] > soft[i + 1] && soft[i] < 1);
+  assert.ok(Math.abs(soft[i + 1] - soft[i - 28]) < 1e-7);
+  assert.ok(Math.abs(soft.reduce((a, b) => a + b) - 1) < 1e-6);
+});
+test("live map estimates the local log-odds change when ink fades", () => {
+  const { inkGradient } = require("../docs/network");
+  const x = Float32Array.from(
+    atob(globalThis.examples[0].pixels),
+    (c) => c.charCodeAt(0) / 255,
+  );
+  for (const model of globalThis.weights.map(decode)) {
+    const trace = {};
+    const p = predict(x, model, trace).probabilities;
+    const [first, second] = [...p.keys()].sort((a, b) => p[b] - p[a]);
+    const map = inkGradient(x, model, trace, first, second);
+    const margin = (q) => Math.log(q[first] / q[second]);
+    let delta = 0,
+      error = 0;
+    for (const i of [...x.keys()]
+      .filter((i) => x[i] > 0.2)
+      .filter((_, j) => j % 5 === 0)) {
+      const faded = x.slice();
+      faded[i] *= 0.999;
+      const observed =
+        (margin(p) - margin(predict(faded, model).probabilities)) / 0.001;
+      error += Math.abs(observed - map[i]);
+      delta += Math.abs(observed);
+    }
+    assert.ok(delta > 0 && error / delta < 0.03, String(error / delta));
+  }
+});

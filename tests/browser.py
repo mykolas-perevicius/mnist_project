@@ -16,7 +16,7 @@ with sync_playwright() as playwright:
         page = browser.new_page(viewport=dict(width=width, height=height),
                                 offline=engine!='webkit', has_touch=width == 402)
         errors, requests = [], []
-        page.on('pageerror', lambda error: (print(error), errors.append(str(error))))
+        page.on('pageerror', lambda error: (print(error.stack), errors.append(str(error))))
         page.on('request', lambda req: requests.append(req.url))
         # With offline=True at navigation WebKit rejects even file: URLs.
         # Deny external traffic before loading, then force offline for all interactions.
@@ -92,6 +92,17 @@ with sync_playwright() as playwright:
         mode("stress")
         page.locator("#level").press("End")
         expect(page.locator("#amount")).to_have_text("60°")
+        page.locator("#kind").select_option("blur")
+        expect(page.locator("#amount")).to_have_text("0 px")
+        page.locator("#level").press("End")
+        expect(page.locator("#amount")).to_have_text("5 px")
+        expect(page.locator("#curve")).to_have_attribute("data-ready","yes",timeout=20000)
+        change = page.locator("#flips button:enabled").first
+        expect(change).to_be_visible()
+        label = change.inner_text()
+        change.click()
+        expect(page.locator("#amount")).to_have_text(label.splitlines()[-1].split(" → ")[0])
+        assert page.evaluate("document.documentElement.scrollWidth") <= width
         page.locator("#kind").select_option("thicken")
         page.locator("#level").press("End")
         expect(page.locator("#amount")).to_have_text("3 px")
@@ -144,7 +155,11 @@ with sync_playwright() as playwright:
         page.locator('#more').click()
         assert page.locator('figure:visible').count() == 33
         page.locator('#more').click()
-        page.locator('#examples button').first.click()
+        expect(page.locator('#examples .truth').first).to_have_text("Correct 2")
+        expect(page.locator('#examples .miss').first).to_have_text("All guessed 7")
+        activate('#examples button:first-child')
+        expect(page.locator('#why')).to_be_visible()
+        expect(page.locator('#match0')).to_contain_text("7 vs")
         expect(guesses).to_have_text(['7'] * 3)
         expect(page.locator('#examples button')).to_have_count(4)
         page.locator('#examples button').nth(1).click()
@@ -163,7 +178,7 @@ with sync_playwright() as playwright:
                 mode("fool")
                 expect(page.locator("#score")).to_contain_text("3 pts")
         assert not errors, errors
-        assert all(url.startswith('file:') for url in requests), requests
+        assert all(url.startswith(('file:', 'blob:')) for url in requests), requests
         print("Passed",engine,width)
         page.close()
     browser.close()

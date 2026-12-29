@@ -24,6 +24,27 @@ function blend(a, b, t) {
 function distort(image, kind, value) {
   const read = (x, y) =>
     x < 0 || x >= 28 || y < 0 || y >= 28 ? 0 : image[28 * y + x];
+  // Separable Gaussian with zero outside the image. Value is sigma in pixels.
+  if (kind === "blur") {
+    if (!value) return image.slice();
+    const r = Math.ceil(3 * value);
+    const kernel = Array.from({ length: 2 * r + 1 }, (_, i) =>
+      Math.exp(-0.5 * ((i - r) / value) ** 2),
+    );
+    const sum = kernel.reduce((a, b) => a + b, 0);
+    const horizontal = image.map((_, i) => {
+      let v = 0;
+      for (let k = -r; k <= r; k++)
+        v += read((i % 28) + k, Math.floor(i / 28)) * kernel[k + r];
+      return v / sum;
+    });
+    return image.map((_, i) => {
+      let v = 0;
+      for (let k = -r; k <= r; k++)
+        v += (horizontal[i + 28 * k] || 0) * kernel[k + r];
+      return v / sum;
+    });
+  }
   const angle = (value * Math.PI) / 180,
     c = Math.cos(angle),
     s = Math.sin(angle);

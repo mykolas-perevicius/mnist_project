@@ -207,7 +207,6 @@ def next_best_option_analysis(probs: np.ndarray, y_true: np.ndarray) -> Dict[str
 
         prob_vec = probs[idx]
         sorted_indices = np.argsort(prob_vec)
-        top1 = sorted_indices[-1]
         top2 = sorted_indices[-2]
 
         if top2 == true_label:

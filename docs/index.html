@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta
       http-equiv="Content-Security-Policy"
-      content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src data:"
+      content="default-src 'none'; script-src 'self'; worker-src blob:; style-src 'self' 'unsafe-inline'; img-src data:"
     />
     <link rel="icon" href="data:," />
     <title>Digit Lab · MNIST</title>
@@ -14,6 +14,7 @@
     <script defer src="examples.js"></script>
     <script defer src="network.js"></script>
     <script defer src="lab.js"></script>
+    <script defer src="compute.js"></script>
     <script defer src="app.js"></script>
     <script defer src="modes.js"></script>
   </head>
@@ -98,6 +99,7 @@
             <div class="row">
               <select aria-label="Transformation" id="kind">
                 <option value="rotate">Rotate</option>
+                <option value="blur">Blur</option>
                 <option value="shift">Shift</option>
                 <option value="thicken">Thicken</option></select
               ><output id="amount"></output>
@@ -140,6 +142,9 @@
           </div>
 
           <div id="why" hidden>
+            <div id="key">
+              <span>Helps the guess</span><span>Hurts the guess</span>
+            </div>
             <div id="heat"></div>
             <p id="progress" role="status"></p>
           </div>
@@ -165,6 +170,8 @@
               </div>
             </div>
             <p id="legend"></p>
+            <p id="crossing"></p>
+            <div id="flips"></div>
           </div>
           <div id="models"></div>
           <div class="sr" role="status" id="announce"></div>
@@ -209,8 +216,8 @@
       <section class="gallery">
         <h2>Digits that fooled all three</h2>
         <p>
-          Choose a test image to replay the original guesses. The notes suggest
-          what might have confused the models.
+          Choose a test image to see its heatmaps and replay the original
+          guesses. The notes suggest what might have confused the models.
         </p>
         <div id="examples"></div>
       </section>

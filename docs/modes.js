@@ -10,11 +10,11 @@ const descriptions = {
   ],
   why: [
     "Which pixels matter?",
-    "Single-pixel occlusion erases one pixel at a time. Mint helps the winner beat its runner-up. Orange holds it back.",
+    "Watch the strokes that favour the winner or its runner-up. Pause to check the estimate by erasing one pixel at a time.",
   ],
   stress: [
     "Break the pattern",
-    "Move the slider to change the input after centring. The curves track each model’s original pick, even if the winner changes.",
+    "Blur or rotate the digit until a guess changes. The curves track confidence in each model’s original answer.",
   ],
   morph: [
     "Between two digits",
@@ -64,11 +64,43 @@ let target = 2,
   score = 0,
   persistent = true;
 const key = "digit-lab-score";
-try {
-  score = Number(localStorage.getItem(key)) || 0;
-  localStorage.setItem(key, String(score));
-} catch {
-  persistent = false;
+function readScore() {
+  try {
+    score = Number(localStorage.getItem(key)) || 0;
+  } catch {
+    persistent = false;
+  }
+}
+readScore();
+window.addEventListener("storage", (event) => {
+  if (persistent && (event.key === key || event.key === null)) {
+    readScore();
+    showScore();
+  }
+});
+async function addScore(hits) {
+  function update() {
+    if (persistent) readScore();
+    score += hits;
+    if (persistent) {
+      try {
+        localStorage.setItem(key, String(score));
+      } catch {
+        persistent = false;
+      }
+    }
+    showScore();
+  }
+  // Also serialize simultaneous submissions where Web Locks are available.
+  if (persistent && "locks" in navigator) {
+    try {
+      await navigator.locks.request(key, update);
+      return;
+    } catch {
+      // Some local file origins deny locks even when storage works.
+    }
+  }
+  update();
 }
 function showScore() {
   textAt("score", score + " pts · " + (persistent ? "on device" : "this tab"));
@@ -108,13 +140,7 @@ byId("submit").onclick = () => {
   const hits = models.filter((_, j) => winner(prob(x, j)) !== target).length;
   scored = true;
   byId("readable").disabled = true;
-  score += hits;
-  try {
-    localStorage.setItem(key, String(score));
-  } catch {
-    persistent = false;
-  }
-  showScore();
+  addScore(hits);
   textAt("verdict", hits + " of 3 fooled · +" + hits + " points");
   textAt("submit", "Next digit →");
 };
@@ -170,7 +196,7 @@ function morph(x, blank) {
   return blend(A, B, t);
 }
 
-// Yield between frames so drawing can interrupt a long explanation.
+// Each column compares its own two most likely digits.
 const heat = names.map((name, j) => {
   const el = tile(),
     cell = document.createElement("div"),
@@ -181,79 +207,62 @@ const heat = names.map((name, j) => {
   byId("heat").append(cell);
   return el;
 });
-function explain(x, blank) {
-  const ticket = ++revision;
-  heat.forEach((el, j) => {
-    paint(el, x, [95, 101, 119]);
-    textAt("match" + j, "");
-    el.title = "";
-    el.setAttribute("aria-label", names[j]);
-  });
+function showHeat(image, values, outputs, exact) {
   textAt(
     "progress",
-    blank ? "Draw a digit to explain." : "Measuring each pixel…",
+    !values
+      ? "Draw a digit to explain."
+      : exact
+        ? "Pixel removal · Change in log odds"
+        : "Live gradient estimate · Checking each pixel…",
   );
-  if (blank) return;
-  const tasks = models.map((_, j) => occlusion(x, (image) => prob(image, j)));
-  const values = models.map(() => new Float64Array(784));
-  const labels = [];
-  function work() {
-    if (ticket !== revision) return;
-    const start = performance.now();
-    let done = false;
-    while (!done && performance.now() - start < 10) {
-      for (let j = 0; j < tasks.length; j++) {
-        const step = tasks[j].next();
-        if (step.done) {
-          done = true;
-          break;
-        }
-        const { i, delta, first, second } = step.value;
-        labels[j] = first + " vs " + second;
-        values[j][i] = delta;
-      }
+  heat.forEach((el, j) => {
+    if (!values) {
+      paint(el, image);
+      textAt("match" + j, "");
+      el.title = "";
+      el.setAttribute("aria-label", names[j]);
+      return;
     }
-    values.forEach((v, j) => {
-      const context = heat[j].getContext("2d");
-      const data = context.createImageData(28, 28);
-      const max = Math.max(...v.map(Math.abs)) || 1;
-      v.forEach((d, i) =>
-        data.data.set(
-          [
-            ...(d < 0 ? [255, 155, 68] : [93, 255, 202]),
-            d ? 255 * Math.sqrt(Math.abs(d) / max) : 45 * x[i],
-          ],
-          4 * i,
-        ),
-      );
-      context.putImageData(data, 0, 0);
-    });
-    if (done) {
-      textAt("progress", "Change in log odds · Each map has its own scale");
-      values.forEach((v, j) => {
-        const best = v.indexOf(Math.max(...v));
-        const worst = v.indexOf(Math.min(...v));
-        const location = (i) =>
-          "column " + ((i % 28) + 1) + ", row " + (Math.floor(i / 28) + 1);
-        const detail =
-          names[j] +
-          ", " +
-          labels[j] +
-          ". Strongest support at " +
-          location(best) +
-          ". Strongest opposition at " +
-          location(worst) +
-          ".";
-        heat[j].setAttribute("aria-label", detail);
-        heat[j].title = detail;
-        textAt("match" + j, labels[j]);
-      });
-    } else requestAnimationFrame(work);
-  }
-  setTimeout(work, 110);
+    const p = outputs[j].probabilities;
+    const [first, second] = [...p.keys()].sort((a, b) => p[b] - p[a]);
+    const label = first + " vs " + second;
+    textAt("match" + j, label);
+    const v = values[j],
+      context = el.getContext("2d"),
+      data = context.createImageData(28, 28);
+    const max = Math.max(...v.map(Math.abs)) || 1;
+    for (let i = 0; i < v.length; i++) {
+      const d = v[i],
+        pixels = data.data;
+      pixels[4 * i] = d < 0 ? 255 : 93;
+      pixels[4 * i + 1] = d < 0 ? 155 : 255;
+      pixels[4 * i + 2] = d < 0 ? 68 : 202;
+      pixels[4 * i + 3] = d
+        ? 255 * Math.sqrt(Math.abs(d) / max)
+        : 45 * image[i];
+    }
+    context.putImageData(data, 0, 0);
+    function location(d) {
+      if (!d) return "none";
+      const i = v.indexOf(d);
+      return "column " + ((i % 28) + 1) + ", row " + (Math.floor(i / 28) + 1);
+    }
+    el.title =
+      names[j] +
+      ", " +
+      label +
+      ". Strongest support: " +
+      location(Math.max(...v)) +
+      ". Strongest opposition: " +
+      location(Math.min(...v)) +
+      ".";
+    el.setAttribute("aria-label", el.title);
+  });
 }
 
 const ranges = {
+  blur: [0, 0.25, " px"],
   rotate: [-60, 6, "°"],
   shift: [-10, 1, " px"],
   thicken: [0, 0.15, " px"],
@@ -264,7 +273,7 @@ function setting(i) {
   return { value, label: value + unit };
 }
 byId("kind").onchange = () => {
-  byId("level").value = byId("kind").value === "thicken" ? 0 : 10;
+  byId("level").value = ranges[byId("kind").value][0] === 0 ? 0 : 10;
   revision++;
   schedule();
 };
@@ -309,83 +318,114 @@ function graph(el, series, position, domain = 1) {
 let lastPlot = -1,
   curves,
   picks;
-function stress(x, blank) {
-  const kind = byId("kind").value,
-    n = Number(byId("level").value);
+function plot() {
+  graph(byId("curve"), curves, Number(byId("level").value));
+}
+function stress(input, blank) {
+  paint(byId("preview"), input);
+  if (blank) {
+    byId("curve").setAttribute("aria-label", "No drawing");
+    textAt("crossing", "Draw a digit first.");
+  }
+  plot();
+}
+function sweep() {
+  const n = Number(byId("level").value);
   textAt("amount", setting(n).label);
   byId("level").setAttribute("aria-valuetext", setting(n).label);
-  const output = distort(x, kind, setting(n).value);
-  paint(byId("preview"), output);
-  const plot = () => graph(byId("curve"), curves, Number(byId("level").value));
+  // Invalidate the old plot before dispatch. Slider moves reuse the same
+  // sweep even if its first prediction arrives between two slider events.
   if (lastPlot !== revision) {
     lastPlot = revision;
-    const ticket = revision;
     byId("curve").dataset.ready = "no";
     curves = [[], [], []];
-    picks = models.map((_, j) => winner(prob(x, j)));
+    picks = null;
+    byId("curve").setAttribute("aria-label", "Calculating confidence curves");
     byId("axis").innerHTML = [0, 10, 20]
       .map((i) => "<span>" + setting(i).label + "</span>")
       .join("");
-    let i = 0;
-    function advance() {
-      if (ticket !== revision) return;
-      const image = distort(x, kind, setting(i).value);
-      curves.forEach((series, j) => series.push(prob(image, j)[picks[j]]));
-      plot();
-      if (++i <= 20) requestAnimationFrame(advance);
-      else {
-        byId("curve").dataset.ready = "yes";
-        byId("curve").setAttribute(
-          "aria-label",
-          curves
-            .map(
-              (v, j) =>
-                names[j] +
-                " confidence ranges from " +
-                pct(Math.min(...v)) +
-                " to " +
-                pct(Math.max(...v)),
-            )
-            .join(". "),
-        );
-      }
-    }
-    if (!blank) setTimeout(advance, 100);
-    else byId("curve").setAttribute("aria-label", "No drawing");
+    flips.forEach((button, j) => {
+      button.disabled = true;
+      button.textContent = names[j];
+    });
+    textAt("crossing", "Checking for changes…");
   }
+  return {
+    ticket: revision,
+    kind: byId("kind").value,
+    value: setting(Number(byId("level").value)).value,
+    values: Array.from({ length: 21 }, (_, i) => setting(i).value),
+  };
+}
+const flips = names.map((name) => {
+  const el = document.createElement("button");
+  el.textContent = name;
+  byId("flips").append(el);
+  return el;
+});
+function describeStress(outputs) {
+  if (!outputs?.length || !picks) {
+    textAt("legend", "");
+    return;
+  }
+  byId("legend").innerHTML = outputs
+    .map(({ probabilities: p }, j) => {
+      const k = picks[j],
+        current = winner(p);
+      const change = k === current ? "" : " <b>→ " + current + "</b>";
+      return (
+        "<span>" +
+        names[j] +
+        " · " +
+        k +
+        change +
+        "<br>" +
+        pct(p[k]) +
+        " for " +
+        k +
+        "</span>"
+      );
+    })
+    .join("");
+}
+function showSweep(data) {
+  picks = data.picks;
+  if (!data.curves) return;
+  curves = data.curves;
+  const guesses = data.guesses;
   plot();
-  byId("legend").innerHTML = blank
-    ? "Draw a digit first."
-    : picks
-        .map(
-          (k, j) =>
-            "<span>" +
-            names[j] +
-            " · " +
-            k +
-            " → " +
-            pct(prob(output, j)[k]) +
-            "</span>",
-        )
-        .join("");
-  return output;
+  const curve = byId("curve");
+  curve.dataset.ready = "yes";
+  curve.setAttribute(
+    "aria-label",
+    curves
+      .map(
+        (v, j) =>
+          names[j] +
+          " confidence ranges from " +
+          pct(Math.min(...v)) +
+          " to " +
+          pct(Math.max(...v)),
+      )
+      .join(". "),
+  );
+  const order = Array.from({ length: 21 }, (_, i) => i).sort(
+    (a, b) => Math.abs(setting(a).value) - Math.abs(setting(b).value),
+  );
+  textAt("crossing", "Jump to the nearest sampled change");
+  flips.forEach((button, j) => {
+    const i = order.find((i) => guesses[j][i] !== picks[j]);
+    button.disabled = i === undefined;
+    const change = button.disabled
+      ? "No change"
+      : setting(i).label + " → " + guesses[j][i];
+    button.textContent = names[j] + "\n" + change;
+    button.onclick = () => {
+      byId("level").value = i;
+      schedule();
+    };
+  });
 }
-function experiment(x, blank) {
-  switch (mode) {
-    case "morph":
-      return morph(x, blank);
-    case "stress":
-      return stress(x, blank);
-    case "why":
-      explain(x, blank);
-      break;
-    case "teach":
-      trainingView(x, blank);
-      break;
-  }
-  return x;
-}
-
 let samples = [],
   tiny,
   epoch = 0,

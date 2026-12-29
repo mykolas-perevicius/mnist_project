@@ -25,7 +25,7 @@ with TemporaryDirectory() as folder, sync_playwright() as pw:
         expect(page.locator('#curve')).to_have_attribute('data-ready', 'yes', timeout=20000)
         # Firefox can load a local document without emitting a request event.
         assert page.url == output.as_uri()
-        assert all(url == page.url for url in requests), requests
-        assert not page.evaluate("performance.getEntriesByType('resource').filter(e => !e.name.startsWith('data:')).length")
+        assert all(url == page.url or url.startswith("blob:") for url in requests), requests
+        assert not page.evaluate("performance.getEntriesByType('resource').filter(e => !e.name.startsWith('data:') && !e.name.startsWith('blob:')).length")
         print(name, 'standalone OK')
         browser.close()

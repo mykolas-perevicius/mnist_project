@@ -1,6 +1,7 @@
 """Cross-check the README against both saved reports and the browser export."""
 import hashlib
 import json
+import statistics
 from pathlib import Path
 
 readme = Path('README.md').read_text()
@@ -45,3 +46,12 @@ for name in proof['models']:
     nines = sum(matrix[9])
     assert (f"| {name} | {correct}/1,000 | {correct/10:.1f}% | "
             f"{nines-matrix[9][9]}/{nines} |") in readme
+
+timing = json.loads(Path('results/latency.json').read_text())
+assert timing['cpu_slowdown'] == 6 and timing['viewport'] == [402, 874]
+times = [t for mode in ('draw', 'why', 'stress') for t in timing['milliseconds'][mode]]
+assert len(times) == 24 and 0 < min(times) <= max(times) < 200
+assert timing['median_ms'] == round(statistics.median(times), 2)
+assert timing['max_ms'] == max(times)
+for key in ('median_ms', 'max_ms'):
+    assert f"{timing[key]} ms" in readme

@@ -43,6 +43,7 @@ jobs:
       - run: python -m playwright install --with-deps ${{ matrix.engine }}
       - run: |
           python tests/browser.py
+          python tests/tabs.py
           python tests/standalone.py
         env:
           ENGINE: ${{ matrix.engine }}
