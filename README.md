@@ -1,6 +1,6 @@
 # Digit Lab · MNIST
 
-**[Open the demo files](docs/)** · Download the repository, unzip it and open `docs/index.html` in a browser. Keep the folder together. The whole page is **4,097,793 bytes** uncompressed, including **4,045,773 bytes** of [weights](docs/weights.js). Check with `wc -c docs/*`. No server, external requests, analytics or saved drawings.
+**[Open the demo files](docs/)** · Download the repository, unzip it and open `docs/index.html` in a browser. Keep the folder together. The whole page is **4,097,886 bytes** uncompressed, including **4,045,773 bytes** of [weights](docs/weights.js). Check with `wc -c docs/*`. No server, external requests, analytics or saved drawings.
 
 To carry a single file, run `python scripts/standalone.py Digit-Lab.html` from the project root. This uses only the Python standard library. Open the resulting HTML in a browser with JavaScript enabled. The download bundles all assets and restricts scripts to the embedded code by hash.
 

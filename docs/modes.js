@@ -130,7 +130,10 @@ byId("saveA").onclick = () => {
 };
 byId("saveB").onclick = () => {
   B = readPad();
-  byId("mix").value = 50;
+  const slider = byId("mix");
+  slider.value = 50;
+  slider.disabled = false;
+  slider.focus({ preventScroll: true });
   replace = true;
   schedule();
 };

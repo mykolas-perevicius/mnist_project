@@ -1,5 +1,6 @@
 """Offline end-to-end tests. Set SHOTS to an existing screenshot directory."""
 import os
+import re
 from pathlib import Path
 
 from playwright.sync_api import sync_playwright, expect
@@ -118,7 +119,9 @@ with sync_playwright() as playwright:
         activate("#saveA")
         line(False)
         activate("#saveB")
-        page.locator("#mix").press("Home")
+        expect(page.locator("#mix")).to_be_enabled()
+        expect(page.locator("#mix")).to_be_focused()
+        page.keyboard.press("Home")
         expect(page.locator("#ratio")).to_have_text("0%")
         expect(guesses.last).to_have_text("1")
         page.locator("#mix").press("End")
@@ -131,8 +134,8 @@ with sync_playwright() as playwright:
         expect(page.locator("#metrics")).to_contain_text("21 / 21", timeout=15000)
         expect(page.locator("#metrics")).to_contain_text("20/20")
         line(True)
-        expect(page.locator("#answer")).to_contain_text("A ")
-        assert float(page.locator("#answer").inner_text().split("%")[0].split()[-1]) > 80
+        # Intermediate frames can still show the first dot of the test stroke.
+        expect(page.locator("#answer")).to_have_text(re.compile(r"^A\s+(?:[89]\d|100)\.\d%.*"))
         activate("#forget")
         expect(page.locator("#metrics")).to_be_empty()
         mode("fool")
