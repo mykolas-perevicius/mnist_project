@@ -1,0 +1,98 @@
+{
+  "test_images": 10000,
+  "weight_bytes": 4045773,
+  "sha256": "85d907d898dfe48d62e7184c6f21b4597e76baf94dd66ebda97c626d9788fdf9",
+  "models": {
+    "mlp-shallow": {
+      "parameters": 101770,
+      "correct": 9764,
+      "disagreements": 0,
+      "max_abs_error": 1.2218952178955078e-06
+    },
+    "mlp-deep": {
+      "parameters": 235146,
+      "correct": 9793,
+      "disagreements": 0,
+      "max_abs_error": 1.4901161193847656e-06
+    },
+    "cnn": {
+      "parameters": 421642,
+      "correct": 9925,
+      "disagreements": 0,
+      "max_abs_error": 1.2516975402832031e-06
+    }
+  },
+  "trial_size": 1000,
+  "correct_before_after": {
+    "unchanged": {
+      "mlp-shallow": [
+        978,
+        954
+      ],
+      "mlp-deep": [
+        974,
+        956
+      ],
+      "cnn": [
+        993,
+        986
+      ]
+    },
+    "shifted": {
+      "mlp-shallow": [
+        173,
+        953
+      ],
+      "mlp-deep": [
+        215,
+        956
+      ],
+      "cnn": [
+        346,
+        988
+      ]
+    },
+    "thin": {
+      "mlp-shallow": [
+        962,
+        932
+      ],
+      "mlp-deep": [
+        953,
+        949
+      ],
+      "cnn": [
+        986,
+        979
+      ]
+    },
+    "thick": {
+      "mlp-shallow": [
+        816,
+        847
+      ],
+      "mlp-deep": [
+        897,
+        879
+      ],
+      "cnn": [
+        967,
+        952
+      ]
+    },
+    "rotated": {
+      "mlp-shallow": [
+        864,
+        810
+      ],
+      "mlp-deep": [
+        878,
+        812
+      ],
+      "cnn": [
+        940,
+        915
+      ]
+    }
+  }
+}

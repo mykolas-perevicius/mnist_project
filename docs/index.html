@@ -1,0 +1,105 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src data:"
+    />
+    <link rel="icon" href="data:," />
+    <title>Digit Lab · MNIST</title>
+    <link rel="stylesheet" href="style.css" />
+    <script defer src="weights.js"></script>
+    <script defer src="examples.js"></script>
+    <script defer src="network.js"></script>
+    <script defer src="app.js"></script>
+  </head>
+  <body>
+    <header>
+      <div class="wrap">
+        <svg
+          width="32"
+          height="32"
+          viewBox="0 0 32 32"
+          aria-hidden="true"
+          fill="currentColor"
+        >
+          <path
+            d="M1 1h9v9H1zM12 1h9v9h-9zM23 1h8v9h-8zM23 12h8v9h-8zM12 12h9v9h-9zM12 23h9v8h-9zM1 23h9v8H1z"
+          /></svg
+        >Digit Lab <span class="badge">MNIST</span>
+        <small class="local">Runs on your device</small>
+        <button id="theme" aria-label="Switch to light mode">☼</button>
+      </div>
+    </header>
+    <main class="wrap">
+      <h1>Draw a digit<span>.</span></h1>
+      <p>
+        Write a number from 0 to 9 and watch three neural networks guess it
+        live.
+      </p>
+      <div class="bench">
+        <section class="panel">
+          <div class="row">
+            <h2>Drawing pad</h2>
+            <button id="clear">↺ &nbsp;Clear</button>
+          </div>
+          <div class="pad">
+            <canvas
+              id="ink"
+              width="280"
+              height="280"
+              tabindex="0"
+              role="application"
+              aria-label="Draw a digit. Arrows move, Space toggles pen, Delete clears."
+            ></canvas>
+            <i id="cursor" hidden></i><span id="hint">Draw here</span>
+          </div>
+          <div class="row controls">
+            <button id="sample">⤨ &nbsp;Try example</button>
+            <details>
+              <summary>Keyboard</summary>
+              <div>
+                Focus the pad. Use arrows to move, Space to lower or lift the
+                pen and Delete to clear.
+              </div>
+            </details>
+          </div>
+        </section>
+        <section class="panel scores">
+          <div class="row">
+            <h2>Predictions</h2>
+            <span class="live">Live</span>
+          </div>
+          <div id="models"></div>
+          <div class="sr" role="status" id="announce"></div>
+        </section>
+      </div>
+      <section class="panel layer">
+        <div class="row">
+          <h2>Inside the CNN</h2>
+          <button id="more" aria-expanded="false">Show all 32</button>
+        </div>
+        <p>
+          Brighter pixels show where each filter responds more strongly to a
+          stroke.
+        </p>
+        <div id="maps"></div>
+      </section>
+      <section class="gallery">
+        <h2>Digits that fooled all three</h2>
+        <p>
+          Choose a test image to replay the original guesses. The notes suggest
+          what might have confused the models.
+        </p>
+        <div id="examples"></div>
+      </section>
+      <footer>
+        MNIST test set · Each drawing is scaled to fit 20 × 20 pixels and
+        centred by ink mass in a 28 × 28 frame. Test images use their original
+        pixels.
+      </footer>
+    </main>
+  </body>
+</html>

@@ -1,81 +1,51 @@
-# MNIST Data Mining Showcase
+# Digit Lab · MNIST
 
-Single-file, GPU-first MNIST classifier that compares shallow MLP, deeper MLP, and a small CNN. It is framed as a data mining mini-project with reproducible runs, clear metrics, and error analysis you can cite.
+**[Open the demo files](docs/)** · Download the repository, unzip it and open `docs/index.html` in a browser. Keep the folder together. The whole page is **4,072,427 bytes** uncompressed, including **4,045,773 bytes** of [weights](docs/weights.js). Check with `wc -c docs/*`. No server, external requests, analytics or saved drawings.
 
-## Why this is data mining
-- Supervised learning on a canonical, balanced dataset (28x28 grayscale digits).
-- Feature learning progression: dense-only (handful of hidden layers) vs convolutional filters.
-- Evaluation beyond accuracy: top-k accuracy, “Next-Best Option” (soft errors), confusion matrix, per-class stats.
-- Reproducibility knobs (seed, batch size, validation split) and transparent device usage (GPU preferred).
+The first stroke replaces the example. Draw with a finger or mouse, or Tab to the pad and use the arrow keys with Space to toggle the pen. Delete clears it. Watch the three models rank the digits and inspect the CNN's first layer. The first eight filters appear by default. Each map shows post-ReLU responses before pooling, scaled to its own brightest pixel. Compare locations within a map, not brightness across filters. The gallery replays [real test mistakes](docs/examples.js) by zero-based index. The captions are visual hypotheses.
 
-## Quickstart
-```bash
-python -m venv .venv && source .venv/bin/activate
-pip install tensorflow[and-cuda] scikit-learn
-python mnist_portfolio.py --demo --model mlp-deep --device auto
+## Saved results
+
+[compare.json](results/compare.json) supplies each preset's test accuracy, next_best_option.overall_percentage and top-k accuracies. [compare.txt](results/compare.txt) confirms the rounded values in the same order. Parameter counts are sums of trainable tensor sizes in the [SavedModels](results/models/), recorded in [browser.json](results/browser.json). [The audit](tests/audit.py) checks the tables. The reports identify GPU execution without specifying a GPU model.
+
+| Preset | Parameters | Test accuracy | Next-best | Top-2 | Top-3 |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| mlp-shallow | 101,770 | 0.9764 | 71.19% | 0.9932 | 0.9977 |
+| mlp-deep | 235,146 | 0.9793 | 72.95% | 0.9944 | 0.9980 |
+| cnn | 421,642 | 0.9925 | 86.67% | 0.9990 | 0.9999 |
+
+Next-best is the share of errors where the runner-up was correct. Top-k includes all test examples.
+
+## Does centring help?
+
+[Paired counts](results/browser.json) below show correct guesses out of the first 1,000 MNIST test images, before → after the [page's preprocessing](docs/network.js). Drawings are area-resampled with aspect ratio preserved into a 20 × 20 box and translated by whole pixels to put the ink centroid near the centre of a 28 × 28 image. This approximates MNIST preparation. Already prepared test images bypass this step in the gallery and parity check.
+
+| Variant | mlp-shallow | mlp-deep | cnn |
+| --- | ---: | ---: | ---: |
+| unchanged | 978 → 954 | 974 → 956 | 993 → 986 |
+| shifted | 173 → 953 | 215 → 956 | 346 → 988 |
+| thin | 962 → 932 | 953 → 949 | 986 → 979 |
+| thick | 816 → 847 | 897 → 879 | 967 → 952 |
+| rotated | 864 → 810 | 878 → 812 | 940 → 915 |
+
+[Experiment code](scripts/verify.py) shifts right 4 and down 3 pixels, thins with a horizontal 2-pixel minimum, thickens with a 3 × 3 maximum or rotates 20° counterclockwise with bilinear interpolation. Each variant starts from the same originals with zero fill and clipping. The SavedModels score both inputs. Placement correction helped most on shifts. Only the shallow model improved on thick strokes. Thin and rotated samples lost accuracy across the board. These synthetic changes cannot predict performance on real fingers or pens.
+
+## Reproduce and verify
+
+Use Python 3.12 and Node 24 from the repository root. Setup and the first Keras dataset download need internet access.
+
+```sh
+python -m venv .venv
+source .venv/bin/activate
+python -m pip install -r requirements-demo.txt
+python train_small.py
+python scripts/verify.py
+python tests/audit.py
+node --test tests/network.test.js
+python -m playwright install chromium --only-shell
+python tests/browser.py
 ```
-`--demo` runs 1 epoch on a reduced split for a fast sanity check.
 
-## Typical runs
-- Full MLP (deep) on GPU:  
-  `mnist_portfolio.py --model mlp-deep --device gpu --require-gpu --save-report results/report.txt --save-metrics results/metrics.json --save-model results/models`
-- CNN baseline (higher accuracy, more compute):  
-  `mnist_portfolio.py --model cnn --device gpu --require-gpu`
-- Comparative run (all presets, sequential):  
-  `mnist_portfolio.py --model all --device auto --save-report results/compare.txt --save-metrics results/compare.json`
-- CPU fallback: add `--device cpu` (omit `--require-gpu`).
+[train_small.py](train_small.py) trains the shallow preset on CPU with seed 42, 128 ReLU units, Adam, batch size 128, 10 epochs and a 10% validation split. It writes a separate ignored file, `shallow.keras`. Expect variation from the saved GPU run. For all training presets and the original detailed reports, install scikit-learn too and run `python mnist_portfolio.py --model all --device auto`. Use `--demo` for a quick subset or `--help` for export options.
 
-Key flags:
-- `--model` accepts a single preset, a comma list, or `all`.
-- `--epochs`, `--batch-size`, `--validation-split` for training control.
-- `--train-limit` / `--test-limit` for small experiments.
-- `--save-report`, `--save-metrics`, `--save-model` to export artifacts.
-
-## GPU results (RTX 3090, full MNIST)
-| Model        | Params   | Test acc | Next-Best Option | Top-2 | Top-3 | Notes |
-|--------------|----------|----------|------------------|-------|-------|-------|
-| MLP shallow  | 0.10M    | 0.9744   | 72.66%           | 0.9930| 0.9976| Fastest; good soft errors. |
-| MLP deep     | 0.24M    | 0.9804   | 66.84%           | 0.9935| 0.9984| Higher accuracy; slightly lower soft-error rate. |
-| CNN          | 0.42M    | 0.9918   | 86.59%           | 0.9989| 0.9998| Best overall; learns spatial features. |
-
-Artifacts from the run:
-- Reports/metrics: `results/compare.txt`, `results/compare.json`
-- Saved models (SavedModel): `results/models/mlp-shallow`, `results/models/mlp-deep`, `results/models/cnn`
-
-## Outputs and how to read them
-- Accuracy and loss (test set): primary classification metric.
-- Top-k accuracy: ranking-style metric; how often the correct class is in the top k probabilities.
-- Next-Best Option: % of misclassified samples where the model’s 2nd choice is correct (evidence the learned manifold is close).
-- Confusion matrix and per-class stats: which digits drive errors (e.g., 4 vs 9, 5 vs 8).
-
-## Suggested write-up structure (for a report)
-1) Problem & data: MNIST as supervised digit classification; balanced classes; simple preprocessing (normalize + channel add).
-2) Methods: shallow MLP (fewer parameters), deep MLP (more capacity), CNN (spatial filters). Device strategy (GPU-first) and seed for reproducibility.
-3) Evaluation: accuracy + top-k + Next-Best Option + confusion matrix. Note training time differences and parameter counts.
-4) Error analysis: highlight confusable pairs, whether 2nd-best probabilities are high, and implications for data quality/augmentation.
-5) Recommendations: data augmentation (shifts/rotations), modest regularization, or larger CNN for better accuracy; consider latency/compute trade-offs.
-
-## Real-world angles and trade-offs
-- Capacity vs. speed: shallow MLP trains fastest; CNN is slower but typically most accurate.
-- Robustness: CNN handles spatial variance better; MLPs are more sensitive to digit placement.
-- Deployment: MLPs are lighter for edge devices; CNN better when accuracy is paramount.
-- Data quality: High Next-Best Option suggests ambiguous handwriting—flag for labeling review or augmentation.
-
-## Reproducibility notes
-- Uses a global seed (`--seed`, default 42) for NumPy and TensorFlow.
-- GPU selection is explicit; `--require-gpu` fails fast if no GPU is visible.
-- Metrics and reports are exportable for audit trails (`results/*.json`, `results/*.txt`).
-
-## Directory layout
-- `mnist_portfolio.py` — main entrypoint.
-- `archive_assignment/` — original assignment artifacts (kept for reference).
-
-## Next steps (optional polish)
-- Add data augmentation switches (random shifts/rotations) to study robustness.
-- Log-friendly output (e.g., CSV for learning curves).
-- Small EDA block: class counts and pixel histograms to complement the model analysis.
-
-## Visual/easy-to-talk points
-- Accuracy ladder: CNN > deep MLP > shallow MLP; CNN jumps ~1.7% absolute over shallow MLP with modest parameter increase.
-- Soft-error view: CNN has the highest Next-Best Option rate (86.6%), showing confident second guesses when wrong.
-- Deployment trade-offs: shallow MLP is the lightest for edge; CNN for best accuracy; deep MLP is a middle ground.
+[verify.py](scripts/verify.py) regenerates weights, gallery and [verification report](results/browser.json). It packs the original little-endian float32 tensors as base64, then runs [the actual page inference code](docs/network.js) under Node on the full unmodified test set scaled by 1/255. All three models matched TensorFlow's first choice on **10,000 of 10,000** images each. The largest absolute difference across all 300,000 probabilities was below **0.000002** in the recorded run. The check requires zero changed guesses and a maximum difference below 0.0001 to allow for platform-dependent floating-point accumulation. The [workflow](.github/workflows/demo.yml) also checks regenerated assets and exercises the page offline in Chromium.

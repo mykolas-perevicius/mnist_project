@@ -13,3 +13,4 @@ archive_assignment/*.html
 
 # OS noise
 .DS_Store
+/shallow.keras
