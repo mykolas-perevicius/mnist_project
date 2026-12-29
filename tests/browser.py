@@ -9,14 +9,20 @@ def capture(name):
         page.screenshot(full_page=name == 'gallery', path=str(Path(os.environ['SHOTS']) / (name + '.png')))
 
 with sync_playwright() as playwright:
-    browser = playwright.chromium.launch(executable_path=os.getenv('CHROMIUM'))
+    engine = os.getenv('ENGINE', 'chromium')
+    browser = getattr(playwright, engine).launch()
     for width, height in [(1380, 1030), (402, 874)]:
         page = browser.new_page(viewport=dict(width=width, height=height),
-                                offline=True, has_touch=width == 402)
+                                offline=engine!='webkit', has_touch=width == 402)
         errors, requests = [], []
-        page.on('pageerror', lambda error: errors.append(str(error)))
+        page.on('pageerror', lambda error: (print(error), errors.append(str(error))))
         page.on('request', lambda req: requests.append(req.url))
+        # With offline=True at navigation WebKit rejects even file: URLs.
+        # Deny external traffic before loading, then force offline for all interactions.
+        page.route('https://**/*', lambda route: route.abort())
+        page.route('http://**/*', lambda route: route.abort())
         page.goto(Path('docs/index.html').resolve().as_uri())
+        page.context.set_offline(True)
         guesses = page.locator('strong')
         expect(guesses.first).to_have_text("8")
         print(width, guesses.all_text_contents(), errors)
@@ -35,11 +41,15 @@ with sync_playwright() as playwright:
         page.keyboard.press('Space')
         expect(guesses.first).not_to_have_text("–")
         page.keyboard.press('Delete')
+        expect(guesses.first).to_have_text("–")
         box = pad.bounding_box()
         def move(x, y):
             page.mouse.move(box['x'] + x*box['width'], box['y'] + y*box['height'], steps=8)
         if width == 402:
+            pad.evaluate("""el => el.addEventListener('pointerdown',
+                e => el.dataset.pointerType = e.pointerType, {once:true})""")
             page.touchscreen.tap(box['x']+60, box['y']+60)
+            expect(pad).to_have_attribute('data-pointer-type', 'touch')
             expect(guesses.first).not_to_have_text("–")
             page.locator('#clear').click()
         move(.23, .22)
@@ -50,6 +60,84 @@ with sync_playwright() as playwright:
         expect(guesses).to_have_text(["7"]*3)
         if width == 402:
             capture('mobile')
+        def activate(selector):
+            button = page.locator(selector)
+            if width == 402:
+                button.tap()
+            else:
+                button.click()
+
+        def mode(name):
+            activate(f'[data-mode="{name}"]')
+            expect(page.locator('#'+name)).to_be_visible()
+            assert page.evaluate('document.documentElement.scrollWidth') <= width
+
+        def line(vertical):
+            pad.scroll_into_view_if_needed()
+            bounds = pad.bounding_box()
+            x, y = bounds['x'], bounds['y']
+            size = bounds['width']
+            page.mouse.move(x+(.5 if vertical else .2)*size, y+(.2 if vertical else .5)*size)
+            page.mouse.down()
+            page.mouse.move(x+(.5 if vertical else .8)*size, y+(.8 if vertical else .5)*size, steps=3)
+            page.mouse.up()
+
+        mode("why")
+        expect(page.locator("#progress")).to_contain_text("log odds", timeout=45000)
+        expect(page.locator("#heat canvas")).to_have_count(3)
+        if width > 402:
+            page.evaluate("window.scrollTo(0,0)")
+            capture("explain")
+        mode("stress")
+        page.locator("#level").press("End")
+        expect(page.locator("#amount")).to_have_text("60°")
+        page.locator("#kind").select_option("thicken")
+        page.locator("#level").press("End")
+        expect(page.locator("#amount")).to_have_text("3 px")
+        page.locator("#kind").select_option("shift")
+        for _ in range(4):
+            page.locator("#level").press("ArrowRight")
+        expect(page.locator("#amount")).to_have_text("4 px")
+        expect(page.locator("#legend span")).to_have_count(3)
+        expect(page.locator("#curve")).to_have_attribute("data-ready","yes",timeout=20000)
+        if width == 402:
+            page.evaluate("window.scrollTo(0,0)")
+            capture("shift")
+        mode("fool")
+        expect(page.locator("#submit")).to_be_disabled()
+        line(True)
+        activate("#readable")
+        activate("#submit")
+        expect(page.locator("#verdict")).to_contain_text("3 of 3")
+        expect(page.locator("#score")).to_contain_text("3 pts")
+        activate("#submit")
+        expect(page.locator("#target")).to_have_text("Draw a 9")
+        expect(page.locator("#submit")).to_be_disabled()
+        mode("morph")
+        line(True)
+        activate("#saveA")
+        line(False)
+        activate("#saveB")
+        page.locator("#mix").press("Home")
+        expect(page.locator("#ratio")).to_have_text("0%")
+        expect(guesses.last).to_have_text("1")
+        page.locator("#mix").press("End")
+        expect(page.locator("#ratio")).to_have_text("100%")
+        expect(page.locator("#steps canvas")).to_have_count(5)
+        mode("teach")
+        for i in range(20):
+            line(i<10)
+            activate("#add")
+        expect(page.locator("#metrics")).to_contain_text("21 / 21", timeout=15000)
+        expect(page.locator("#metrics")).to_contain_text("20/20")
+        line(True)
+        expect(page.locator("#answer")).to_contain_text("A ")
+        assert float(page.locator("#answer").inner_text().split("%")[0].split()[-1]) > 80
+        activate("#forget")
+        expect(page.locator("#metrics")).to_be_empty()
+        mode("fool")
+        expect(page.locator("#score")).to_contain_text("3 pts")
+        activate('[data-mode="draw"]')
         page.locator('#more').click()
         assert page.locator('figure:visible').count() == 33
         page.locator('#more').click()
@@ -62,7 +150,17 @@ with sync_playwright() as playwright:
         page.locator('footer').scroll_into_view_if_needed()
         if width > 402:
             capture('gallery')
+        if width == 402:
+            mode("fool")
+            if 'on device' in page.locator('#score').inner_text():
+                if engine == 'webkit':
+                    page.context.set_offline(False)
+                page.reload()
+                page.context.set_offline(True)
+                mode("fool")
+                expect(page.locator("#score")).to_contain_text("3 pts")
         assert not errors, errors
         assert all(url.startswith('file:') for url in requests), requests
+        print("Passed",engine,width)
         page.close()
     browser.close()

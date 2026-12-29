@@ -84,3 +84,15 @@ for i, note in examples.items():
     gallery.append(dict(index=i, label=int(labels[i]), guesses=guesses[i].tolist(),
                         pixels=encode(images[i]), note=note))
 Path('docs/examples.js').write_text('globalThis.examples = ' + json.dumps(gallery) + ';\n')
+
+# Separate held-out slice for the complete page pipeline, including JS inference.
+indices = np.random.default_rng(42).choice(np.arange(1000, 10000), 1000, replace=False)
+centred = javascript('fit', x[indices])
+page = javascript('predict', centred).reshape(1000, 3, 10).argmax(2)
+evaluation = {'indices': indices.tolist(), 'models': {}}
+for j, row in enumerate(rows):
+    confusion = np.zeros((10, 10), dtype=int)
+    np.add.at(confusion, (labels[indices], page[:, j]), 1)
+    evaluation['models'][row['preset']] = {
+        'correct': int(confusion.trace()), 'confusion': confusion.tolist()}
+Path('results/centred.json').write_text(json.dumps(evaluation, indent=2) + '\n')

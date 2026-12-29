@@ -54,3 +54,65 @@ test("gallery reproduces saved misses and valid probabilities", () => {
     });
   }
 });
+
+const { occlusion, distort, blend, Tiny, features } = require("../docs/lab");
+test("ink-only occlusion matches brute-force erasure at all 784 positions", () => {
+  const x = Float32Array.from(
+    atob(globalThis.examples[0].pixels),
+    (c) => c.charCodeAt(0) / 255,
+  );
+  for (const model of globalThis.weights.map(decode)) {
+    const classify = (image) => predict(image, model).probabilities;
+    const p = classify(x);
+    const first = p.indexOf(Math.max(...p));
+    const runner = p.indexOf([...p].sort((a, b) => b - a)[1]);
+    const fast = new Float64Array(784);
+    for (const { i, delta } of occlusion(x, classify)) fast[i] = delta;
+    let maxError = 0;
+    for (let i = 0; i < 784; i++) {
+      const copy = x.slice();
+      copy[i] = 0;
+      const q = classify(copy);
+      const expected = Math.log(
+        (p[first] * q[runner]) / (p[runner] * q[first]),
+      );
+      maxError = Math.max(maxError, Math.abs(fast[i] - expected));
+    }
+    assert.ok(maxError < 1e-10, String(maxError));
+    assert.ok(fast.some((v) => v > 0) && fast.some((v) => v < 0));
+  }
+});
+test("distortions and pixel morph preserve endpoints", () => {
+  const x = new Float32Array(784);
+  x[28 * 10 + 9] = 1;
+  const b = distort(x, "shift", 4);
+  assert.equal(b[28 * 10 + 13], 1);
+  assert.equal(
+    distort(x, "thicken", 1).reduce((a, b) => a + b),
+    9,
+  );
+  assert.ok(distort(x, "rotate", 90)[9 * 28 + 17] > 0.999);
+  for (const mode of ["shift", "rotate", "thicken"])
+    assert.deepEqual(distort(x, mode, 0), x);
+  assert.deepEqual(blend(x, b, 0), x);
+  assert.deepEqual(blend(x, b, 1), b);
+  assert.equal(blend(x, b, 0.5)[28 * 10 + 9], 0.5);
+});
+test("both layers learn distinct symbols and reduce training loss", () => {
+  let seed = 71;
+  const net = new Tiny(() => (seed = (seed * 16807) % 2147483647) / 2147483647);
+  const w = net.w[0].slice(),
+    v = net.v.slice();
+  const set = Array.from({ length: 20 }, (_, i) => {
+    const data = new Float32Array(784);
+    for (let j = 4; j < 24; j++) data[i % 2 ? j * 28 + 14 : 14 * 28 + j] = 1;
+    return { x: features(data), y: i % 2 };
+  });
+  const initial = net.epoch(set);
+  let final;
+  for (let i = 1; i < 21; i++) final = net.epoch(set);
+  assert.ok(final.loss < initial.loss);
+  assert.equal(final.correct, 20);
+  assert.notDeepEqual(net.w[0], w);
+  assert.notDeepEqual(net.v, v);
+});

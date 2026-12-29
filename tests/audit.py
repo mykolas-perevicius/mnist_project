@@ -31,3 +31,17 @@ for row, report in zip(rows, reports):
 for variant, counts in proof['correct_before_after'].items():
     pairs = [' → '.join(map(str, counts[row['preset']])) for row in rows]
     assert f'| {variant} | ' + ' | '.join(pairs) + ' |' in readme
+
+centred = json.loads(Path('results/centred.json').read_text())
+indices = centred['indices']
+assert len(set(indices)) == len(indices) == 1000
+assert min(indices) >= 1000 and max(indices) < 10000
+for name in proof['models']:
+    entry = centred['models'][name]
+    matrix = entry['confusion']
+    assert sum(map(sum, matrix)) == len(indices)
+    correct = sum(row[i] for i, row in enumerate(matrix))
+    assert correct == entry['correct']
+    nines = sum(matrix[9])
+    assert (f"| {name} | {correct}/1,000 | {correct/10:.1f}% | "
+            f"{nines-matrix[9][9]}/{nines} |") in readme

@@ -51,8 +51,7 @@ let original,
 function schedule() {
   if (!frame) frame = requestAnimationFrame(render);
 }
-function render() {
-  frame = null;
+function readPad() {
   let input = original;
   if (!input) {
     const rgba = ctx.getImageData(0, 0, 280, 280).data;
@@ -61,8 +60,15 @@ function render() {
       280,
     );
   }
-  const blank = !input.some(Boolean);
+  return input;
+}
+function render() {
+  frame = null;
+  const raw = readPad();
+  const blank = !raw.some(Boolean);
+  const input = experiment(raw, blank);
   byId("hint").hidden = !blank;
+  if (mode === "teach") return;
   paint(maps[0], input);
   const summary = models.map((model, j) => {
     const card = cards[j],
@@ -110,6 +116,7 @@ let point = [140, 140],
   down = false;
 const cursor = byId("cursor");
 function reset() {
+  editing();
   ctx.clearRect(0, 0, 280, 280);
   replace = down = false;
   original = pointer = null;
@@ -118,9 +125,11 @@ function reset() {
 }
 byId("clear").onclick = reset;
 function stroke(next) {
+  editing();
   ctx.beginPath();
   ctx.moveTo(...point);
   ctx.lineTo(...next);
+  if (next === point) ctx.lineTo(point[0] + 0.01, point[1]);
   ctx.stroke();
   point = next;
   schedule();
@@ -212,6 +221,7 @@ for (const item of globalThis.examples) {
   button.innerHTML = `<small>Test #${item.index}</small>Label ${item.label} · Guessed ${item.guesses[0]}<small>${item.note}</small>`;
   button.prepend(icon);
   button.onclick = () => {
+    switchMode("draw");
     reset();
     ctx.imageSmoothingEnabled = false;
     ctx.drawImage(icon, 0, 0, 280, 280);
@@ -231,4 +241,3 @@ byId("theme").onclick = (e) => {
     light ? "Switch to dark mode" : "Switch to light mode",
   );
 };
-sample();

@@ -1,8 +1,30 @@
 # Digit Lab · MNIST
 
-**[Open the demo files](docs/)** · Download the repository, unzip it and open `docs/index.html` in a browser. Keep the folder together. The whole page is **4,072,427 bytes** uncompressed, including **4,045,773 bytes** of [weights](docs/weights.js). Check with `wc -c docs/*`. No server, external requests, analytics or saved drawings.
+**[Open the demo files](docs/)** · Download the repository, unzip it and open `docs/index.html` in a browser. Keep the folder together. The whole page is **4,097,793 bytes** uncompressed, including **4,045,773 bytes** of [weights](docs/weights.js). Check with `wc -c docs/*`. No server, external requests, analytics or saved drawings.
+
+To carry a single file, run `python scripts/standalone.py Digit-Lab.html` from the project root. This uses only the Python standard library. Open the resulting HTML in a browser with JavaScript enabled. The download bundles all assets and restricts scripts to the embedded code by hash.
 
 The first stroke replaces the example. Draw with a finger or mouse, or Tab to the pad and use the arrow keys with Space to toggle the pen. Delete clears it. Watch the three models rank the digits and inspect the CNN's first layer. The first eight filters appear by default. Each map shows post-ReLU responses before pooling, scaled to its own brightest pixel. Compare locations within a map, not brightness across filters. The gallery replays [real test mistakes](docs/examples.js) by zero-based index. The captions are visual hypotheses.
+
+## Five experiments
+
+- **Fool them** asks you to write a specific digit. You judge whether another person could read it. Each wrong guess earns one point, once per round. Only the total goes to localStorage. If the browser blocks storage, the score lasts for this tab. Local file storage can vary by browser and file location.
+- **Explain** erases one nonzero pixel at a time from the centred input. For the original winner and runner-up, it subtracts the new log probability ratio from the original one. Mint pixels support the winner, orange ones favour the runner-up. Brightness uses the square root of the absolute effect relative to the strongest effect in each map. This measures sensitivity to removing ink. It cannot explain interactions between strokes. The [test](tests/network.test.js) also erases every background pixel and checks all 784 differences for each network within 1e-10.
+- **Stress test** rotates, shifts horizontally or thickens the centred input. The graph joins 21 evaluations of each original favourite's probability. The cards below show the current winners. This distinction matters when the original favourite loses. Edges clip. Thickening interpolates square maximum filters. Use the arrow keys on the slider.
+- **Morph** blends two centred drawings pixel by pixel. The middle thumbnail is the current input. Try a 3 and an 8 to see when the second loop becomes convincing.
+- **Teach** collects ten examples each of A and B. A [tiny network](docs/lab.js) averages neighbouring pixels into 14 × 14 inputs and trains eight tanh units and a sigmoid output with stochastic gradient descent. The chart shows binary cross-entropy over 21 epochs. The hit count uses training drawings, so try a new sketch before trusting the result. Reset or reload to discard the examples and weights.
+
+## How well does the page read centred digits?
+
+[centred.json](results/centred.json) records a separate 1,000-image draw from the held-out MNIST test set, with exact indices and confusion matrices (rows are labels, columns are guesses). [verify.py](scripts/verify.py) uses seed 42 and samples without replacement from indices 1,000–9,999 to keep this check separate from the distortion trial. It runs both the page's JavaScript centring and its JavaScript inference in Node. The source digits are already 28 × 28. This checks re-centring, not the experience of writing with a finger.
+
+| Preset | Correct | Accuracy | Missed 9s |
+| --- | ---: | ---: | ---: |
+| mlp-shallow | 963/1,000 | 96.3% | 10/91 |
+| mlp-deep | 962/1,000 | 96.2% | 9/91 |
+| cnn | 987/1,000 | 98.7% | 3/91 |
+
+Nine caused the most errors for all three. The shallow and deep MLPs called it an 8 five and three times respectively. The CNN called it a 4 twice and a 5 once. A single extra correct guess for the shallow MLP on this sample is weak evidence for choosing between the two MLPs.
 
 ## Saved results
 
@@ -42,10 +64,11 @@ python train_small.py
 python scripts/verify.py
 python tests/audit.py
 node --test tests/network.test.js
-python -m playwright install chromium --only-shell
-python tests/browser.py
+python -m playwright install --with-deps chromium firefox webkit
+for engine in chromium firefox webkit; do ENGINE=$engine python tests/browser.py || exit 1; done
+python tests/standalone.py
 ```
 
 [train_small.py](train_small.py) trains the shallow preset on CPU with seed 42, 128 ReLU units, Adam, batch size 128, 10 epochs and a 10% validation split. It writes a separate ignored file, `shallow.keras`. Expect variation from the saved GPU run. For all training presets and the original detailed reports, install scikit-learn too and run `python mnist_portfolio.py --model all --device auto`. Use `--demo` for a quick subset or `--help` for export options.
 
-[verify.py](scripts/verify.py) regenerates weights, gallery and [verification report](results/browser.json). It packs the original little-endian float32 tensors as base64, then runs [the actual page inference code](docs/network.js) under Node on the full unmodified test set scaled by 1/255. All three models matched TensorFlow's first choice on **10,000 of 10,000** images each. The largest absolute difference across all 300,000 probabilities was below **0.000002** in the recorded run. The check requires zero changed guesses and a maximum difference below 0.0001 to allow for platform-dependent floating-point accumulation. The [workflow](.github/workflows/demo.yml) also checks regenerated assets and exercises the page offline in Chromium.
+[verify.py](scripts/verify.py) regenerates weights, gallery and [verification report](results/browser.json). It packs the original little-endian float32 tensors as base64, then runs [the actual page inference code](docs/network.js) under Node on the full unmodified test set scaled by 1/255. All three models matched TensorFlow's first choice on **10,000 of 10,000** images each. The largest absolute difference across all 300,000 probabilities was below **0.000002** in the recorded run. The check requires zero changed guesses and a maximum difference below 0.0001 to allow for platform-dependent floating-point accumulation. The [workflow](.github/workflows/demo.yml) also checks regenerated assets and exercises the page in Chromium, Firefox and WebKit at desktop and touch-enabled 402 × 874 sizes. All tests block HTTP(S) and check for file-only requests. WebKit needs Playwright’s offline flag enabled after file navigation. The other engines start offline.
