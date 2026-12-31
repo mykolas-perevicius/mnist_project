@@ -1,6 +1,6 @@
 # Digit Lab · MNIST
 
-**[Open the demo files](docs/)** · Download the repository, unzip it and open `docs/index.html` in a browser. Keep the folder together. The whole page is **5,493,838 bytes** uncompressed, including **4,045,773 bytes** of [weights](docs/weights.js). Check with `wc -c docs/*`. No server, external requests, analytics or saved drawings.
+**[Open the demo files](docs/)** · Download the repository, unzip it and open `docs/index.html` in a browser. Keep the folder together. The whole page is **5,493,852 bytes** uncompressed, including **4,045,773 bytes** of [weights](docs/weights.js). Check with `wc -c docs/*`. No server, external requests, analytics or saved drawings.
 
 To carry a single file, run `python scripts/standalone.py Digit-Lab.html` from the project root. This uses only the Python standard library. Open the resulting HTML in a browser with JavaScript enabled. The download bundles all assets and restricts scripts to the embedded code by hash.
 
@@ -28,11 +28,11 @@ The [build script](scripts/build_map.py) samples 300 test digits per class and s
 
 Nearby dots often share a label, but even two similar-looking digits can land far apart. The unseen queries are MNIST test images held out of both projection steps. Visitor drawings may behave differently.
 
-The folder grew by 1,384,139 bytes relative to 1a84927. The portable HTML grew by 1,384,237 bytes to 5,494,135 bytes. The [map asset](docs/points.js) includes byte features, 16-bit parameters and coordinates, packed predictions and a lossless grayscale PNG atlas. No browser libraries or network access are needed.
+The folder grew by 1,384,153 bytes relative to 1a84927. The portable HTML grew by 1,384,251 bytes to 5,494,149 bytes. The [map asset](docs/points.js) includes byte features, 16-bit parameters and coordinates, packed predictions and a lossless grayscale PNG atlas. No browser libraries or network access are needed.
 
 To rebuild offline after caching the Keras archive and dependencies, use a separate Python 3.12 environment with Node 24 and `python -m pip install -r requirements-map.txt`. Run `python scripts/build_map.py ~/.keras/datasets/mnist.npz`, then `python tests/map_data.py ~/.keras/datasets/mnist.npz`. The fit uses one thread and a fixed iteration budget, so an iteration-limit warning is expected. Numerical libraries can affect the fit across machines. CI checks the shipped coordinates, images, predictions, new-input projection and overlap counts without refitting.
 
-The map caches all the dots in one canvas. Run `python tests/map_frames.py` with Playwright Chromium for a 402 × 874 touch profile at 2× pixel density and 4× CPU slowdown. The [frame trace](results/map-frames.json) records animation frame intervals during pan and pinch, including stalls. It does not measure physical display refresh or iPhone touch latency.
+The map caches all the dots in one canvas. Run `python tests/map_frames.py` with Playwright Chromium for a 402 × 874 touch profile at 2× pixel density and 4× CPU slowdown. The [Actions trace](results/map-frames-ci.json) recorded a median animation frame interval of 16.7 ms for both gestures. The 95th percentile was 16.8 ms for panning and 16.7 ms for pinching. The [local sandbox trace](results/map-frames.json) had the same median with much longer stalls (133.4 ms and 183.3 ms at the 95th percentile). These numbers depend on the host. They measure animation callbacks, not physical display refresh or iPhone touch latency.
 
 ## Pen-up latency
 

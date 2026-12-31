@@ -60,3 +60,15 @@ projection = json.loads(Path('results/map.json').read_text())
 for metric in ['map_hits','quantized_hits']:
     for hits,n in zip(projection[metric], projection['denominators']):
         assert f'{hits:,}/{n:,} ({100*hits/n:.1f}%)' in readme
+
+for suffix in ['', '-ci']:
+    profile = json.loads(Path(f'results/map-frames{suffix}.json').read_text())
+    assert profile['viewport'] == [402,874] and profile['cpu_slowdown'] == 4
+    for gesture in ['pan','pinch']:
+        series = profile[gesture]
+        frames = sorted(series['intervals_ms'])
+        assert series['median_ms'] == statistics.median(frames)
+        assert series['p95_ms'] == frames[(95*len(frames)-1)//100]
+        assert series['max_ms'] == frames[-1]
+        for key in ['median_ms','p95_ms']:
+            assert f"{series[key]} ms" in readme
