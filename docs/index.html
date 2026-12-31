@@ -1,0 +1,297 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'none'; script-src 'self'; worker-src blob:; style-src 'self' 'unsafe-inline'; img-src data:"
+    />
+    <link rel="icon" href="data:," />
+    <title>Digit Lab · MNIST</title>
+    <link rel="stylesheet" href="style.css" />
+    <script defer src="weights.js"></script>
+    <script defer src="examples.js"></script>
+    <script defer src="network.js"></script>
+    <script defer src="lab.js"></script>
+    <script defer src="compute.js"></script>
+    <script defer src="app.js"></script>
+    <script defer src="points.js"></script>
+    <script defer src="projection.js"></script>
+    <script defer src="map.js"></script>
+    <script defer src="modes.js"></script>
+  </head>
+  <body>
+    <header>
+      <div class="wrap">
+        <svg
+          width="32"
+          height="32"
+          viewBox="0 0 32 32"
+          aria-hidden="true"
+          fill="currentColor"
+        >
+          <path
+            d="M1 1h9v9H1zM12 1h9v9h-9zM23 1h8v9h-8zM23 12h8v9h-8zM12 12h9v9h-9zM12 23h9v8h-9zM1 23h9v8H1z"
+          /></svg
+        >Digit Lab <span class="badge">MNIST</span>
+        <small class="local">Runs on your device</small>
+        <button id="theme" aria-label="Switch to light mode">☼</button>
+      </div>
+    </header>
+    <main class="wrap">
+      <nav aria-label="Experiments">
+        <button data-mode="draw" aria-pressed="true">Draw</button>
+        <button data-mode="fool">Fool them</button>
+        <button data-mode="why">Explain</button>
+        <button data-mode="stress">Stress test</button>
+        <button data-mode="morph">Morph</button>
+        <button data-mode="teach">Teach</button>
+        <button data-mode="map">The map</button>
+      </nav>
+      <h1><span id="title">Draw a digit</span><span>.</span></h1>
+      <p id="intro">
+        Write a number from 0 to 9 and watch three neural networks guess it
+        live.
+      </p>
+      <div class="bench">
+        <section class="panel">
+          <div class="row">
+            <h2>Drawing pad</h2>
+            <button id="clear">↺ &nbsp;Clear</button>
+          </div>
+          <div class="pad">
+            <canvas
+              id="ink"
+              width="280"
+              height="280"
+              tabindex="0"
+              role="application"
+              aria-label="Draw a digit. Arrows move, Space toggles pen, Delete clears."
+            ></canvas>
+            <i id="cursor" hidden></i><span id="hint">Draw here</span>
+          </div>
+
+          <div id="fool" hidden>
+            <div class="row"><b id="target"></b><span id="score"></span></div>
+            <label
+              ><input type="checkbox" id="readable" /> A person could read my
+              digit</label
+            >
+            <button id="submit">Check my drawing</button>
+            <p role="status" id="verdict"></p>
+          </div>
+          <div id="morph" hidden>
+            <div class="row">
+              <button id="saveA">Save A</button
+              ><button id="saveB">Save B</button
+              ><button id="restart">Start over</button>
+            </div>
+            <p id="guide" role="status"></p>
+            <label for="mix">Blend A → B <output id="ratio"></output></label>
+            <input
+              type="range"
+              min="0"
+              max="100"
+              value="50"
+              id="mix"
+              disabled
+            />
+            <div class="strip" id="steps"></div>
+          </div>
+          <div id="stress" hidden>
+            <div class="row">
+              <select aria-label="Transformation" id="kind">
+                <option value="rotate">Rotate</option>
+                <option value="blur">Blur</option>
+                <option value="shift">Shift</option>
+                <option value="thicken">Thicken</option></select
+              ><output id="amount"></output>
+            </div>
+            <input
+              id="level"
+              aria-label="Strength"
+              type="range"
+              min="0"
+              max="20"
+              value="10"
+            />
+          </div>
+          <div class="row controls">
+            <button id="sample">⤨ &nbsp;Try example</button>
+            <details>
+              <summary>Keyboard</summary>
+              <div>
+                Focus the pad. Use arrows to move, Space to lower or lift the
+                pen and Delete to clear.
+              </div>
+            </details>
+          </div>
+          <div id="nearby" hidden>
+            <h2>Five nearest digits</h2>
+            <p>By distance in the CNN’s 128 features</p>
+            <div id="matches"></div>
+            <div id="reading" role="status"></div>
+          </div>
+          <aside id="tip">
+            <b>Try an 8 with a gap</b>
+            <p>
+              Leave the left edge open. A model may see a 3. Close the gap and
+              watch which pixels turn mint.
+            </p>
+            <p>
+              Each map compares the same two digits throughout the test. A
+              bright pixel means removing it changed their odds a lot.
+            </p>
+          </aside>
+        </section>
+        <section class="panel" id="map" hidden>
+          <div class="row map-tools">
+            <h2>3,000 digits</h2>
+            <button id="minus" aria-label="Zoom out">−</button>
+            <button id="plus" aria-label="Zoom in">+</button>
+            <button id="fit">Fit</button>
+            <button id="locate">Find mine</button>
+          </div>
+          <div
+            id="mapView"
+            tabindex="0"
+            role="application"
+            aria-label="Digit map. Arrows pan, plus and minus zoom, Home fits, Enter selects nearest to centre. N and P browse all digits."
+          >
+            <canvas
+              id="cloud"
+              width="2048"
+              height="2048"
+              aria-hidden="true"
+            ></canvas>
+            <div id="labels"></div>
+            <div id="pin" hidden></div>
+            <div id="selected" hidden></div>
+          </div>
+          <div class="row map-caption">
+            <span>✦ Your drawing</span><span>◎ Selected</span
+            ><span id="zoom"></span>
+          </div>
+          <div id="inspect">
+            <canvas id="picked" width="28" height="28" hidden></canvas>
+            <div role="status" id="answers">
+              Tap a point to inspect it. Drag to pan, pinch to zoom.
+            </div>
+            <button id="prev" aria-label="Previous test digit">‹</button>
+            <button id="next" aria-label="Next test digit">›</button>
+          </div>
+          <p id="overlap"></p>
+          <details>
+            <summary>How to read the map</summary>
+            <p>
+              Each point is a test image. Large numbers mark the centres of true
+              digit labels. Zoom in to read individual labels. Tap again to
+              cycle through overlapping points.
+            </p>
+            <p>
+              For each point we compare its five closest dots here with its five
+              closest images in the original 128 features, excluding itself. The
+              five examples beside your drawing use the compact 128-feature
+              data.
+            </p>
+            <p>
+              Use arrows to pan, + and − to zoom, Home to fit, Enter to select
+              the centre, and N or P to browse all 3,000 images.
+            </p>
+          </details>
+        </section>
+        <section class="panel scores">
+          <div class="row">
+            <h2>Predictions</h2>
+            <span class="live">Live</span>
+          </div>
+
+          <div id="why" hidden>
+            <div id="key">
+              <span>Helps the guess</span><span>Hurts the guess</span>
+            </div>
+            <div id="heat"></div>
+            <p id="progress" role="status"></p>
+          </div>
+          <div id="plot" hidden>
+            <div class="row">
+              <canvas
+                id="preview"
+                width="28"
+                height="28"
+                aria-label="Transformed input"
+              ></canvas>
+              <div class="graph">
+                <div class="scale">
+                  <div><span>100%</span><span>0%</span></div>
+                  <canvas
+                    id="curve"
+                    width="840"
+                    height="260"
+                    aria-label="Confidence from zero to 100 percent"
+                  ></canvas>
+                </div>
+                <div class="row" id="axis"></div>
+              </div>
+            </div>
+            <p id="legend"></p>
+            <p id="crossing"></p>
+            <div id="flips"></div>
+          </div>
+          <div id="models"></div>
+          <div class="sr" role="status" id="announce"></div>
+        </section>
+
+        <section id="teach" class="panel" hidden>
+          <div class="row">
+            <h2>Your tiny network</h2>
+            <button id="forget">Reset training</button>
+          </div>
+          <p id="lesson" role="status"></p>
+          <div id="collection"></div>
+          <div class="row">
+            <button id="add">Add example</button
+            ><button id="train">Train again</button>
+          </div>
+          <canvas
+            id="loss"
+            width="900"
+            height="170"
+            aria-label="Training loss by epoch"
+          ></canvas>
+          <p id="metrics"></p>
+          <p id="answer" role="status"></p>
+          <p>
+            Eight hidden units learn from your ink. Lower loss means less error
+            on these drawings. Try a fresh symbol to see if the lesson stuck.
+          </p>
+        </section>
+      </div>
+      <section class="panel layer">
+        <div class="row">
+          <h2>Inside the CNN</h2>
+          <button id="more" aria-expanded="false">Show all 32</button>
+        </div>
+        <p>
+          Brighter pixels show where each filter responds more strongly to a
+          stroke.
+        </p>
+        <div id="maps"></div>
+      </section>
+      <section class="gallery">
+        <h2>Digits that fooled all three</h2>
+        <p>
+          Choose a test image to see its heatmaps and replay the original
+          guesses. The notes suggest what might have confused the models.
+        </p>
+        <div id="examples"></div>
+      </section>
+      <footer>
+        MNIST test set · Each drawing is scaled to fit 20 × 20 pixels and
+        centred by ink mass in a 28 × 28 frame. Test images use their original
+        pixels.
+      </footer>
+    </main>
+  </body>
+</html>
