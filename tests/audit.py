@@ -55,3 +55,8 @@ assert timing['median_ms'] == round(statistics.median(times), 2)
 assert timing['max_ms'] == max(times)
 for key in ('median_ms', 'max_ms'):
     assert f"{timing[key]} ms" in readme
+
+projection = json.loads(Path('results/map.json').read_text())
+for metric in ['map_hits','quantized_hits']:
+    for hits,n in zip(projection[metric], projection['denominators']):
+        assert f'{hits:,}/{n:,} ({100*hits/n:.1f}%)' in readme

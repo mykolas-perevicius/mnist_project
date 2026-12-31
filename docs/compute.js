@@ -4,9 +4,11 @@
 function computation(models, send) {
   // The job id changes on every redraw. Slider moves keep the same series
   // ticket so an in-flight confidence curve survives rapid scrubbing.
-  let latest, lastSeries, lastEstimate = -Infinity;
+  let latest,
+    lastSeries,
+    lastEstimate = -Infinity;
   const alpha = new Float32Array(280 * 280);
-  return function run({ id, input, explain, series, rgba }) {
+  return function run({ id, input, explain, series, rgba, mapping }) {
     latest = id;
     if (rgba) {
       for (let i = 0; i < alpha.length; i++) alpha[i] = rgba[i * 4 + 3] / 255;
@@ -19,8 +21,11 @@ function computation(models, send) {
     }
     const raw = input;
     if (series && series.value) input = distort(raw, series.kind, series.value);
-    const traces = models.map(() => (explain ? {} : undefined));
+    const traces = models.map((_, j) =>
+      explain || (mapping && j === 2) ? {} : undefined,
+    );
     const outputs = models.map((m, j) => predict(input, m, traces[j]));
+    if (mapping) outputs[2].embedding = traces[2].inputs[6];
     send({ id, outputs, input });
     if (explain) {
       // Leave time for newer strokes to supersede this gradient on a busy CPU.

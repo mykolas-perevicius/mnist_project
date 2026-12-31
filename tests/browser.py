@@ -83,6 +83,37 @@ with sync_playwright() as playwright:
             page.mouse.move(x+(.5 if vertical else .8)*size, y+(.8 if vertical else .5)*size, steps=3)
             page.mouse.up()
 
+        mode("map")
+        pin = page.locator("#pin")
+        expect(pin).to_be_visible()
+        expect(page.locator("#matches button:visible")).to_have_count(5)
+        expect(page.locator("#reading")).to_contain_text("CNN guesses 7")
+        expect(page.locator("#overlap")).to_contain_text("%")
+        view = page.locator("#mapView")
+        view.scroll_into_view_if_needed()
+        # Tap the plotted coordinate of a real image, then compare each winner.
+        row = page.evaluate("""() => {
+          const m = mapModel(globalThis.digitPoints);
+          const el = document.querySelector('#mapView');
+          const x = i => m.xy[2*i]*el.clientWidth/65535;
+          const y = i => m.xy[2*i+1]*el.clientHeight/65535;
+          const i = m.ids.findIndex((_,i) => m.ids.every((_,j) =>
+            i===j || Math.hypot(x(i)-x(j), y(i)-y(j))>5));
+          return [el.clientLeft+x(i),el.clientTop+y(i),m.ids[i],m.labels[i],
+                  ...Array.from(m.guesses.slice(3*i,3*i+3),v=>Math.floor(v/1001))];
+        }""")
+        (view.tap if width == 402 else view.click)(position=dict(x=row[0], y=row[1]))
+        expect(page.locator("#answers > b")).to_have_text(f"Test #{row[2]} · Label {row[3]}")
+        expect(page.locator("#answers span b")).to_have_text(list(map(str,row[4:])))
+        expect(page.locator("#picked")).to_be_visible()
+        view.press("n")
+        view.press("p")
+        expect(page.locator("#answers > b")).to_contain_text(f"#{row[2]} ")
+        activate("#matches button:first-child")
+        expect(page.locator("#zoom")).to_have_text("3.0×")
+        view.press("Home")
+        expect(page.locator("#zoom")).to_have_text("1.0×")
+        assert page.evaluate('document.documentElement.scrollWidth') <= width
         mode("why")
         expect(page.locator("#progress")).to_contain_text("log odds", timeout=45000)
         expect(page.locator("#heat canvas")).to_have_count(3)

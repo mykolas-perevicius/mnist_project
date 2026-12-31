@@ -1,5 +1,9 @@
 "use strict";
 const descriptions = {
+  map: [
+    "The map",
+    "Draw a digit to see where the CNN places it. Tap a dot to compare all three guesses.",
+  ],
   draw: [
     "Draw a digit",
     "Write a number from 0 to 9 and watch three neural networks guess it live.",
@@ -43,8 +47,10 @@ function switchMode(next) {
   clearTimeout(timer);
   for (const button of document.querySelectorAll("nav button"))
     button.setAttribute("aria-pressed", button.dataset.mode === mode);
-  for (const id of ["fool", "why", "stress", "morph", "teach"])
+  for (const id of ["fool", "why", "stress", "morph", "teach", "map"])
     byId(id).hidden = mode !== id;
+  byId("nearby").hidden = mode !== "map";
+  if (mode === "map") digitMap.open();
   byId("plot").hidden = mode !== "stress";
   document.querySelector(".scores").hidden = mode === "teach";
   document.querySelector(".layer").hidden = mode === "teach";

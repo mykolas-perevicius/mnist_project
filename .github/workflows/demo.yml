@@ -20,9 +20,10 @@ jobs:
         with:
           python-version: '3.12'
       - run: python -m pip install -r requirements-demo.txt
-      - run: node --test tests/network.test.js
+      - run: node --test tests/network.test.js tests/map.test.js
       - run: python tests/audit.py
       - run: python scripts/verify.py
+      - run: python tests/map_data.py ~/.keras/datasets/mnist.npz
       - run: git diff --exit-code -- docs/weights.js docs/examples.js results/centred.json
       - run: python tests/audit.py
   browser:
@@ -47,3 +48,5 @@ jobs:
           python tests/standalone.py
         env:
           ENGINE: ${{ matrix.engine }}
+      - if: matrix.engine == 'chromium'
+        run: python tests/map_frames.py

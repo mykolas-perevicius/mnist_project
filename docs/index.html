@@ -16,6 +16,9 @@
     <script defer src="lab.js"></script>
     <script defer src="compute.js"></script>
     <script defer src="app.js"></script>
+    <script defer src="points.js"></script>
+    <script defer src="projection.js"></script>
+    <script defer src="map.js"></script>
     <script defer src="modes.js"></script>
   </head>
   <body>
@@ -44,6 +47,7 @@
         <button data-mode="stress">Stress test</button>
         <button data-mode="morph">Morph</button>
         <button data-mode="teach">Teach</button>
+        <button data-mode="map">The map</button>
       </nav>
       <h1><span id="title">Draw a digit</span><span>.</span></h1>
       <p id="intro">
@@ -123,6 +127,12 @@
               </div>
             </details>
           </div>
+          <div id="nearby" hidden>
+            <h2>Five nearest digits</h2>
+            <p>By distance in the CNN’s 128 features</p>
+            <div id="matches"></div>
+            <div id="reading" role="status"></div>
+          </div>
           <aside id="tip">
             <b>Try an 8 with a gap</b>
             <p>
@@ -134,6 +144,62 @@
               bright pixel means removing it changed their odds a lot.
             </p>
           </aside>
+        </section>
+        <section class="panel" id="map" hidden>
+          <div class="row map-tools">
+            <h2>3,000 digits</h2>
+            <button id="minus" aria-label="Zoom out">−</button>
+            <button id="plus" aria-label="Zoom in">+</button>
+            <button id="fit">Fit</button>
+            <button id="locate">Find mine</button>
+          </div>
+          <div
+            id="mapView"
+            tabindex="0"
+            role="application"
+            aria-label="Digit map. Arrows pan, plus and minus zoom, Home fits, Enter selects nearest to centre. N and P browse all digits."
+          >
+            <canvas
+              id="cloud"
+              width="2048"
+              height="2048"
+              aria-hidden="true"
+            ></canvas>
+            <div id="labels"></div>
+            <div id="pin" hidden></div>
+            <div id="selected" hidden></div>
+          </div>
+          <div class="row map-caption">
+            <span>✦ Your drawing</span><span>◎ Selected</span
+            ><span id="zoom"></span>
+          </div>
+          <div id="inspect">
+            <canvas id="picked" width="28" height="28" hidden></canvas>
+            <div role="status" id="answers">
+              Tap a point to inspect it. Drag to pan, pinch to zoom.
+            </div>
+            <button id="prev" aria-label="Previous test digit">‹</button>
+            <button id="next" aria-label="Next test digit">›</button>
+          </div>
+          <p id="overlap"></p>
+          <details>
+            <summary>How to read the map</summary>
+            <p>
+              Each point is a test image. Large numbers mark the centres of true
+              digit labels. Zoom in to read individual labels. Tap again to
+              cycle through overlapping points.
+            </p>
+            <p>
+              For each point we compare its five closest dots here with its five
+              closest images in the original 128 features, excluding itself. The
+              five examples beside your drawing use the compact 128-feature
+              data.
+            </p>
+            <p>
+              Use arrows to pan, + and − to zoom, Home to fit, Enter to select
+              the centre, and N or P to browse all 3,000 images.
+            </p>
+          </details>
         </section>
         <section class="panel scores">
           <div class="row">

@@ -1,18 +1,38 @@
 # Digit Lab · MNIST
 
-**[Open the demo files](docs/)** · Download the repository, unzip it and open `docs/index.html` in a browser. Keep the folder together. The whole page is **4,109,699 bytes** uncompressed, including **4,045,773 bytes** of [weights](docs/weights.js). Check with `wc -c docs/*`. No server, external requests, analytics or saved drawings.
+**[Open the demo files](docs/)** · Download the repository, unzip it and open `docs/index.html` in a browser. Keep the folder together. The whole page is **5,493,838 bytes** uncompressed, including **4,045,773 bytes** of [weights](docs/weights.js). Check with `wc -c docs/*`. No server, external requests, analytics or saved drawings.
 
 To carry a single file, run `python scripts/standalone.py Digit-Lab.html` from the project root. This uses only the Python standard library. Open the resulting HTML in a browser with JavaScript enabled. The download bundles all assets and restricts scripts to the embedded code by hash.
 
 The first stroke replaces the example. Draw with a finger or mouse, or Tab to the pad and use the arrow keys with Space to toggle the pen. Delete clears it. Watch the three models rank the digits and inspect the CNN's first layer. The first eight filters appear by default. Each map shows post-ReLU responses before pooling, scaled to its own brightest pixel. Compare locations within a map, not brightness across filters. The gallery replays [real test mistakes](docs/examples.js) by zero-based index. The captions are visual hypotheses.
 
-## Five experiments
+## Six experiments
 
 - **Fool them** asks you to write a specific digit. You judge whether another person could read it. Each wrong guess earns one point, once per round. Only the total goes to localStorage. Tabs sharing storage re-read the total before adding points and listen for updates. Web Locks serialize simultaneous submissions when available. Without locks, exactly simultaneous writes may still race. If the browser blocks storage, the score lasts for this tab. Local file storage can vary by browser and file location.
 - **Explain** starts with a live [gradient × input](docs/network.js) estimate. Each pixel's intensity multiplies the derivative of the log odds of the winner against the runner-up. After a pause, [single-pixel occlusion](docs/lab.js) replaces that estimate by erasing one nonzero pixel at a time from the centred input. For the original winner and runner-up, it subtracts the new log probability ratio from the original one. Mint pixels support the winner, orange ones favour the runner-up. Brightness uses the square root of the absolute effect relative to the strongest effect in each map. This measures sensitivity to removing ink. It cannot explain interactions between strokes. The [test](tests/network.test.js) also erases every background pixel and checks all 784 differences for each network within 1e-10.
 - **Stress test** rotates, blurs, shifts horizontally or thickens the centred input. Blur uses a separable Gaussian with a standard deviation of 0 to 5 pixels. Tap a model’s jump button to see the closest sampled setting that changes its guess. The change can occur between samples. The graph joins 21 evaluations of each original favourite's probability. The cards below show the current winners. This distinction matters when the original favourite loses. Edges clip. Thickening interpolates square maximum filters. Use the arrow keys on the slider.
 - **Morph** blends two centred drawings pixel by pixel. The middle thumbnail is the current input. Try a 3 and an 8 to see when the second loop becomes convincing.
 - **Teach** collects ten examples each of A and B. A [tiny network](docs/lab.js) averages neighbouring pixels into 14 × 14 inputs and trains eight tanh units and a sigmoid output with stochastic gradient descent. The chart shows binary cross-entropy over 21 epochs. The hit count uses training drawings, so try a new sketch before trusting the result. Reset or reload to discard the examples and weights.
+- **The map** places your drawing among 3,000 real test images. The star follows your pen. Tap one of the five matches or any dot to see its true label, test index and all three models’ top guesses and probabilities. Pinch or use + and − to read individual numerals. Drag or use the arrow keys to pan. With the map focused, Enter selects near the centre, N and P browse every image and Home fits the map.
+
+## How much does the map leave out?
+
+The [build script](scripts/build_map.py) samples 300 test digits per class and sets aside 50 more per class. It runs [the same CNN](scripts/features.js) on the original 28 × 28 images and records the 128 ReLU values immediately before the classifier. Labels only balance the sample and identify dots. With seed 42, t-SNE makes training targets from the 3,000 compressed vectors. A 128 → 192 → 128 → 2 regressor learns those targets for 300 epochs. The same [fixed-point regressor](docs/projection.js) projects both the displayed points and new inputs. The five matches use Euclidean distance over the 128 features after byte quantization, so they can differ from the five closest dots.
+
+[Recall at five](results/map.json) counts shared neighbours, ignoring order. Each query has five chances to match the nearest five in the original floating-point features. We exclude the query itself and always search the 3,000 plotted digits.
+
+| Representation | 3,000 plotted queries | 500 unseen queries |
+| --- | ---: | ---: |
+| 128 byte features | 14,890/15,000 (99.3%) | 2,481/2,500 (99.2%) |
+| Learned 2D map | 6,845/15,000 (45.6%) | 385/2,500 (15.4%) |
+
+Nearby dots often share a label, but even two similar-looking digits can land far apart. The unseen queries are MNIST test images held out of both projection steps. Visitor drawings may behave differently.
+
+The folder grew by 1,384,139 bytes relative to 1a84927. The portable HTML grew by 1,384,237 bytes to 5,494,135 bytes. The [map asset](docs/points.js) includes byte features, 16-bit parameters and coordinates, packed predictions and a lossless grayscale PNG atlas. No browser libraries or network access are needed.
+
+To rebuild offline after caching the Keras archive and dependencies, use a separate Python 3.12 environment with Node 24 and `python -m pip install -r requirements-map.txt`. Run `python scripts/build_map.py ~/.keras/datasets/mnist.npz`, then `python tests/map_data.py ~/.keras/datasets/mnist.npz`. The fit uses one thread and a fixed iteration budget, so an iteration-limit warning is expected. Numerical libraries can affect the fit across machines. CI checks the shipped coordinates, images, predictions, new-input projection and overlap counts without refitting.
+
+The map caches all the dots in one canvas. Run `python tests/map_frames.py` with Playwright Chromium for a 402 × 874 touch profile at 2× pixel density and 4× CPU slowdown. The [frame trace](results/map-frames.json) records animation frame intervals during pan and pinch, including stalls. It does not measure physical display refresh or iPhone touch latency.
 
 ## Pen-up latency
 
@@ -71,7 +91,7 @@ python -m pip install -r requirements-demo.txt
 python train_small.py
 python scripts/verify.py
 python tests/audit.py
-node --test tests/network.test.js
+node --test tests/network.test.js tests/map.test.js
 python -m playwright install --with-deps chromium firefox webkit
 for engine in chromium firefox webkit; do ENGINE=$engine python tests/browser.py && ENGINE=$engine python tests/tabs.py || exit 1; done
 python tests/standalone.py

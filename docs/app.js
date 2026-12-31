@@ -108,6 +108,7 @@ function render() {
     id: job,
     input: original,
     rgba: original ? null : ctx.getImageData(0, 0, 280, 280).data,
+    mapping: mode === "map",
     explain: mode === "why",
     series: mode === "stress" ? sweep() : null,
   });
@@ -115,6 +116,7 @@ function render() {
 function display(input, outputs) {
   const blank = !outputs.length;
   byId("hint").hidden = !blank;
+  if (mode === "map") digitMap.draw(outputs[2]?.embedding, outputs);
   if (blank && mode === "why") showHeat(input);
   if (mode === "stress") {
     stress(input, blank);
